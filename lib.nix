@@ -89,7 +89,7 @@ rec {
 
 
   ### FLAKES ###
-  defaultSystems = [ "aarch64-linux" "aarch64-darwin" "x86_64-darwin" "x86_64-linux" ];
+  defaultSystems = [ "aarch64-linux" "aarch64-darwin" "x86_64-linux" ];
 
   foreachSystem = systems: content: listToAttrs (map (name: {
     inherit name;
