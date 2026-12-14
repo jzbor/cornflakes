@@ -109,6 +109,7 @@ rec {
       # dbus
       "--ro-bind-try /run/dbus /run/dbus"
       "--ro-bind-try /etc/dbus-1 /etc/dbus-1"
+      "--setenv DBUS_SESSION_BUS_ADDRESS \"$DBUS_SESSION_BUS_ADDRESS\""
       # opengl
       "--ro-bind-try /run/opengl-driver /run/opengl-driver"
       # devices
