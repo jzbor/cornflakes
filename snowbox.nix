@@ -78,6 +78,14 @@ rec {
       "--ro-bind-try \"$HOME/.nix-profile\" \"$HOME/.nix-profile\""
       "--ro-bind /etc /etc"
     ];
+    etcOpts = strings.join " " (map (p: "--ro-bind-try \"${p}\" \"${p}\"") [
+      "/etc/ssl" "/etc/ca-certificates"
+      "/etc/lsb-release" "/etc/os-release"
+      "/etc/locale.conf" "/etc/localtime"
+      "/etc/inputrc"
+      "/etc/hosts"
+      "/etc/passwd"
+    ]);
     xdgOpts = strings.join " " [
       "--setenv XDG_CACHE_HOME \"$XDG_CACHE_HOME\""
       "--setenv XDG_CONFIG_HOME \"$XDG_CONFIG_HOME\""
@@ -125,13 +133,6 @@ rec {
       "--dev-bind-try /sys/devices /sys/devices"
       "--dev-bind-try /sys/module /sys/module"
     ];
-    etcOpts = strings.join " " (map (p: "--ro-bind-try \"${p}\" \"${p}\"") [
-      "/etc/ssl" "/etc/ca-certificates"
-      "/etc/lsb-release" "/etc/os-release"
-      "/etc/locale.conf" "/etc/localtime"
-      "/etc/inputrc"
-      "/etc/hosts"
-    ]);
     emitEnv = env: strings.join " " (mapAttrsToList (n: v: "--setenv \"${n}\" \"${v}\"") env);
     emitPath = packages: "--setenv PATH \"${makeBinPath packages}\"";
     emitBinds = mut: paths: strings.join " " (map (p: "--${if mut then "" else "ro-"}bind \"${p}\" \"${p}\"") paths);
@@ -176,7 +177,7 @@ rec {
   # TODO: dont set unused env vars, e.g. for gui; locales
 
   snowboxWrapBin = package: args: pkgs.stdenvNoCC.mkDerivation {
-    name = "snowbox-bin-${package.name}";
+    pname = "snowbox-bin-${package.pname}";
     version = package.version;
 
     dontUnpack = true;
@@ -184,22 +185,26 @@ rec {
     buildPhase = ''
       # adjust binary paths
       for bin_name in $(find ${package}/bin -executable -maxdepth 1 -printf '%f\n'); do
-      mkdir -p $out/bin
-      echo "#!${pkgs.bash}/bin/bash" > "$out/bin/$bin_name"
-      echo "${snowboxScript (snowboxDefaults // args)} \"${package}/bin/$bin_name\" \"\$@\"" >> "$out/bin/$bin_name"
-      chmod +x "$out/bin/$bin_name"
+        mkdir -p $out/bin
+        echo "#!${pkgs.bash}/bin/bash" > "$out/bin/$bin_name"
+        echo "${snowboxScript (snowboxDefaults // args)} \"${package}/bin/$bin_name\" \"\$@\"" >> "$out/bin/$bin_name"
+        chmod +x "$out/bin/$bin_name"
       done
+
+      echo "#!${pkgs.bash}/bin/bash" > "$out/bin/snowbox-enter-${package.pname}"
+      echo "${snowboxScript (snowboxDefaults // args)} \"\$@\"" >> "$out/bin/snowbox-enter-${package.pname}"
+      chmod +x "$out/bin/snowbox-enter-${package.pname}"
 
       # adjust desktop files
       for desktop_name in $(find ${package}/share/applications -name '*.desktop' -maxdepth 1 -printf '%f\n'); do
-      mkdir -p $out/share/applications
-      substitute "${package}/share/applications/$desktop_name" "$out/share/applications/$desktop_name" --replace ${package} "$out"
+        mkdir -p $out/share/applications
+        substitute "${package}/share/applications/$desktop_name" "$out/share/applications/$desktop_name" --replace ${package} "$out"
       done
     '';
   };
 
   snowboxWrap = package: args: pkgs.symlinkJoin ({
-    name = args.name or "snowbox-${package.name}";
+    pname = args.pname or "snowbox-${package.pname}";
     version = package.version;
     paths = [ (snowboxWrapBin package args) package ];
   } // (if package ? meta then { inherit (package) meta; } else {}));
