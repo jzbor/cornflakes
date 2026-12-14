@@ -7,20 +7,32 @@
 pkgs:
 
 rec {
-  snowboxPackages = with pkgs; [
+  snowboxBasePackages = with pkgs; [
     util-linux
     bash
     coreutils
     curl
-    fd
     file
     findutils
-    gawk
     gnugrep
     gnused
+  ];
+
+  snowboxExtendedPackages = with pkgs; [
+    diffutils
+    fd
+    gawk
+    git
+    gnutar
+    gzip
     jq
+    less
+    procps
     ripgrep
     tree
+    unzip
+    which
+    xz
   ];
 
   snowboxDefaults = {
@@ -31,6 +43,13 @@ rec {
     # The only reason to have this option is to limit the user files
     # a program has access to at runtime without considering any exploits.
     gui = false;
+
+    # Include base packages useful for debugging and most applications
+    # that rely on a UNIX-y environment.
+    enableBasePackages = true;
+
+    # Include additional packages considered standard for a full UNIX-y environment
+    enableExtendedPackages = true;
 
     # Extra Nix packages to add to the environment
     extraPackages = [];
@@ -65,26 +84,30 @@ rec {
     nix = false;
   };
 
-  snowboxScript = args: pkgs.writeScript "snowbox.sh" (with pkgs.lib; let
+  snowboxScript = args: pkgs.writeShellApplication (with pkgs.lib; let
+    packages = (if args.enableBasePackages then snowboxBasePackages else [])
+      ++ (if args.enableExtendedPackages then snowboxExtendedPackages else [])
+      ++ args.extraPackages or [];
     networkOpts = strings.join " " [
       "--share-net"
       "--ro-bind-try /etc/resolv.conf /etc/resolv.conf"
+      "--ro-bind-try /etc/static/resolv.conf /etc/static/resolv.conf"
       "--ro-bind-try /run/systemd/resolve /run/systemd/resolve"
     ];
     systemOpts = strings.join " " [
-      "--setenv PATH \"${makeBinPath (snowboxPackages ++ args.extraPackages or [])}:$PATH\""
+      "--setenv PATH \"${makeBinPath packages}:$PATH\""
       "--ro-bind-try /run/current-system/ /run/current-system/"
       "--ro-bind-try /nix/var/nix/profiles/ /nix/var/nix/profiles"
       "--ro-bind-try \"$HOME/.nix-profile\" \"$HOME/.nix-profile\""
       "--ro-bind /etc /etc"
     ];
     etcOpts = strings.join " " (map (p: "--ro-bind-try \"${p}\" \"${p}\"") [
-      "/etc/ssl" "/etc/ca-certificates"
-      "/etc/lsb-release" "/etc/os-release"
-      "/etc/locale.conf" "/etc/localtime"
-      "/etc/inputrc"
-      "/etc/hosts"
-      "/etc/passwd"
+      "/etc/ssl" "/etc/static/ssl" "/etc/ca-certificates"
+      "/etc/lsb-release" "/etc/os-release" "/etc/static/lsb-release" "/etc/static/os-release"
+      "/etc/locale.conf" "/etc/static/locale.conf" "/etc/localtime" "/etc/static/localtime"
+      "/etc/inputrc" "/etc/static/inputrc"
+      "/etc/hosts" "/etc/static/hosts"
+      "/etc/passwd" "/etc/static/passwd" "/etc/group" "/etc/static/group"
     ]);
     xdgOpts = strings.join " " [
       "--setenv XDG_CACHE_HOME \"$XDG_CACHE_HOME\""
@@ -97,14 +120,16 @@ rec {
       "--tmpfs \"$XDG_STATE_HOME\""
     ];
     nixOpts = strings.join " " [
-      "--bind-try /nix /nix"
-      "--ro-bind-try /nix/var/nix/profiles /nix/var/nix/profiles"
+      "--ro-bind-try /nix /nix"
+      "--ro-bind-try /nix/var/nix/profiles /nix/var/nix/profiles"  # TODO remove
+      "--ro-bind-try /etc/nixpkgs /etc/nixpkgs"
       "$(carry_env NIX_PATH)"
     ];
     guiOpts = pkgs.lib.strings.join " " [
       "--bind \"$XDG_RUNTIME_DIR\" \"$XDG_RUNTIME_DIR\""
       "--setenv XDG_RUNTIME_DIR \"$XDG_RUNTIME_DIR\""
       "--ro-bind /etc/fonts /etc/fonts"
+      "--ro-bind /etc/static/fonts /etc/static/fonts"
       "$(carry_env GTK_PATH)"
       # x11
       "--bind-try /tmp/.X11-unix/X0 /tmp/.X11-unix/X0"
@@ -115,10 +140,13 @@ rec {
       "$(carry_env XCURSOR_PATH)"
       # wayland, pipewire/pulse/alsa and more
       "--ro-bind-try /etc/alsa /etc/alsa"
+      "--ro-bind-try /etc/static/alsa /etc/static/alsa"
       "--ro-bind-try /etc/pipewire /etc/pipewire"
+      "--ro-bind-try /etc/static/pipewire /etc/static/pipewire"
       # dbus
       "--ro-bind-try /run/dbus /run/dbus"
       "--ro-bind-try /etc/dbus-1 /etc/dbus-1"
+      "--ro-bind-try /etc/static/dbus-1 /etc/static/dbus-1"
       "$(carry_env DBUS_SESSION_BUS_ADDRESS)"
       # opengl
       "--ro-bind-try /run/opengl-driver /run/opengl-driver"
@@ -140,12 +168,15 @@ rec {
     emitEnv = env: strings.join " " (mapAttrsToList (n: v: "--setenv \"${n}\" \"${v}\"") env);
     emitPath = packages: "--setenv PATH \"${makeBinPath packages}\"";
     emitBinds = mut: paths: strings.join " " (map (p: "--${if mut then "" else "ro-"}bind \"${p}\" \"${p}\"") paths);
-    createPaths = paths: strings.join " && " (map (p: "mkdir -pv \"${p}\"") paths);
-  in ''
+    createPaths = paths: strings.join " && " (map (p: "(if ! [ -e \"${p}\" ]; then mkdir -pv \"${p}\"; fi)") paths);
+  in {
+    name = "snowbox";
+    excludeShellChecks = [ "SC2046" ];  # resplitting is used as a feature here
+    text = ''
       XDG_CACHE_HOME="''${XDG_CACHE_HOME:-$HOME/.cache}"
       XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-$HOME/.config}"
-      XDG_DATA_HOME="''${XDG_CONFIG_HOME:-$HOME/.local/share}"
-      XDG_STATE_HOME="''${XDG_CONFIG_HOME:-$HOME/.local/state}"
+      XDG_DATA_HOME="''${XDG_DATA_HOME:-$HOME/.local/share}"
+      XDG_STATE_HOME="''${XDG_STATE_HOME:-$HOME/.local/state}"
 
       ${createPaths (args.extraRoPaths ++ args.extraPaths)}
 
@@ -167,14 +198,16 @@ rec {
         ${if args.gui then "--new-session" else ""} \
         ${if args.shareEnv then "" else "--clearenv"} \
         --hostname "$(< /etc/hostname)-snowbox" \
+        --setenv HOME "$HOME" $(carry_env TERM) $(carry_env LANG) $(carry_env EDITOR) \
         --dev /dev --proc /proc --tmpfs /tmp \
+        --ro-bind /bin/sh /bin/sh --ro-bind /usr/bin/env /usr/bin/env \
         --ro-bind /nix/store /nix/store \
         $(emit_locales) \
         ${etcOpts} \
         ${if args.network then networkOpts else ""} \
         ${if args.shareCwd then "--bind \"$(pwd)\" \"$(pwd)\" --chdir \"$(pwd)\"" else ""} \
         ${if args.gui then guiOpts else ""} \
-        ${if args.shareSystem then systemOpts else emitPath (snowboxPackages ++ args.extraPackages)} \
+        ${if args.shareSystem then systemOpts else emitPath packages} \
         ${emitEnv args.extraEnv} \
         ${xdgOpts} \
         ${if args.nix then nixOpts else ""} \
@@ -183,7 +216,9 @@ rec {
         --dir "$HOME" \
         ${strings.join " " args.extraBwrapArgs} \
         "$@"
-  '');
+      '';
+    }
+  );
   # TODO: dont set unused env vars, e.g. for gui; locales
 
   snowboxWrapBin = package: args: pkgs.stdenvNoCC.mkDerivation {
@@ -197,12 +232,12 @@ rec {
       for bin_name in $(find ${package}/bin -executable -mindepth 1 -maxdepth 1 -printf '%f\n'); do
         mkdir -p $out/bin
         echo "#!${pkgs.bash}/bin/bash" > "$out/bin/$bin_name"
-        echo "${snowboxScript (snowboxDefaults // args)} \"${package}/bin/$bin_name\" \"\$@\"" >> "$out/bin/$bin_name"
+        echo "${snowboxScript (snowboxDefaults // args)}/bin/snowbox \"${package}/bin/$bin_name\" \"\$@\"" >> "$out/bin/$bin_name"
         chmod +x "$out/bin/$bin_name"
       done
 
       echo "#!${pkgs.bash}/bin/bash" > "$out/bin/snowbox-enter-${package.pname}"
-      echo "${snowboxScript (snowboxDefaults // args)} ${pkgs.bash}/bin/bash \"\$@\"" >> "$out/bin/snowbox-enter-${package.pname}"
+      echo "${snowboxScript (snowboxDefaults // args)}/bin/snowbox ${pkgs.bash}/bin/bash \"\$@\"" >> "$out/bin/snowbox-enter-${package.pname}"
       chmod +x "$out/bin/snowbox-enter-${package.pname}"
 
       # adjust desktop files
