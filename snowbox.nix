@@ -145,27 +145,27 @@ rec {
       }
 
       ${pkgs.bubblewrap}/bin/bwrap \
-      --unshare-all \
-    --die-with-parent \
-      ${if args.gui then "--new-session" else ""} \
-      ${if args.shareEnv then "" else "--clearenv"} \
-      --hostname "$(< /etc/hostname)-snowbox" \
-      --dev /dev --proc /proc --tmpfs /tmp \
-      --ro-bind /nix/store /nix/store \
-      $(emit_locales) \
-      ${etcOpts} \
-      ${if args.network then networkOpts else ""} \
-      ${if args.shareCwd then "--bind \"$(pwd)\" \"$(pwd)\" --chdir \"$(pwd)\"" else ""} \
-      ${if args.gui then guiOpts else ""} \
-      ${if args.shareSystem then systemOpts else emitPath (snowboxPackages ++ args.extraPackages)} \
-      ${emitEnv args.extraEnv} \
-      ${xdgOpts} \
-      ${if args.nix then nixOpts else ""} \
-      ${emitBinds false args.extraRoPaths} \
-      ${emitBinds true args.extraPaths} \
-      --dir "$HOME" \
-      ${strings.join " " args.extraBwrapArgs} \
-      "$@"
+        --unshare-all \
+        --die-with-parent \
+        ${if args.gui then "--new-session" else ""} \
+        ${if args.shareEnv then "" else "--clearenv"} \
+        --hostname "$(< /etc/hostname)-snowbox" \
+        --dev /dev --proc /proc --tmpfs /tmp \
+        --ro-bind /nix/store /nix/store \
+        $(emit_locales) \
+        ${etcOpts} \
+        ${if args.network then networkOpts else ""} \
+        ${if args.shareCwd then "--bind \"$(pwd)\" \"$(pwd)\" --chdir \"$(pwd)\"" else ""} \
+        ${if args.gui then guiOpts else ""} \
+        ${if args.shareSystem then systemOpts else emitPath (snowboxPackages ++ args.extraPackages)} \
+        ${emitEnv args.extraEnv} \
+        ${xdgOpts} \
+        ${if args.nix then nixOpts else ""} \
+        ${emitBinds false args.extraRoPaths} \
+        ${emitBinds true args.extraPaths} \
+        --dir "$HOME" \
+        ${strings.join " " args.extraBwrapArgs} \
+        "$@"
   '');
   # TODO: dont set unused env vars, e.g. for gui; locales
 
