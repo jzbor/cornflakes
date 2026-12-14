@@ -69,5 +69,5 @@ rec {
     '';
   };
 
-} // (import ./lib.nix)
+} // (import ./lib.nix) // (import ./snowbox.nix pkgs)
 

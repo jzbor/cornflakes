@@ -1,0 +1,200 @@
+# snowbox
+#
+# The goal of snowbox is to allow to easily sandbox applications in a Nix(OS) environment.
+# It is not intended to provide full isolation from the host system, but rather to restrict
+# what data the application has access to.
+
+pkgs:
+
+rec {
+  snowboxPackages = with pkgs; [
+    util-linux
+    bash
+    coreutils
+    curl
+    fd
+    file
+    findutils
+    gawk
+    gnugrep
+    gnused
+    jq
+    ripgrep
+    tree
+  ];
+
+  snowboxDefaults = {
+    # enable bindings for x11, wayland, pipewire, etc.
+    gui = false;
+
+    # extra Nix packages to add to the environment
+    extraPackages = [];
+
+    # extra paths to bind in the sandbox (read-only)
+    # the paths will be created on the host if they do not exist yet
+    extraRoPaths = [];
+
+    # extra paths to bind in the sandbox (read/write)
+    # the paths will be created on the host if they do not exist yet
+    extraPaths = [];
+
+    # extra environment variables to set inside the sandbox
+    extraEnv = {};
+
+    # extra arguments for bwrap(1)
+    extraBwrapArgs = [];
+
+    # share current system path, nix profiles and full system /etc
+    shareSystem = false;
+
+    # share current environment (avoid clearenv(3))
+    shareEnv = true;
+
+    # share current working directory (will also be used as new cwd
+    shareCwd = false;
+
+    # share network access (no isolation will be applied for the network in this case)
+    network = true;
+
+    # allow access to the Nix daemon inside the VM, a Nix package may have to be added separately (see extraPackages)
+    nix = false;
+  };
+
+  snowboxScript = args: pkgs.writeScript "snowbox.sh" (with pkgs.lib; let
+    networkOpts = strings.join " " [
+      "--share-net"
+      "--ro-bind-try /etc/resolv.conf /etc/resolv.conf"
+      "--ro-bind-try /run/systemd/resolve /run/systemd/resolve"
+    ];
+    systemOpts = strings.join " " [
+      "--setenv PATH \"${makeBinPath (snowboxPackages ++ args.extraPackages or [])}:$PATH\""
+      "--ro-bind-try /run/current-system/ /run/current-system/"
+      "--ro-bind-try /nix/var/nix/profiles/ /nix/var/nix/profiles"
+      "--ro-bind-try \"$HOME/.nix-profile\" \"$HOME/.nix-profile\""
+      "--ro-bind /etc /etc"
+    ];
+    xdgOpts = strings.join " " [
+      "--setenv XDG_CACHE_HOME \"$XDG_CACHE_HOME\""
+      "--setenv XDG_CONFIG_HOME \"$XDG_CONFIG_HOME\""
+      "--setenv XDG_DATA_HOME \"$XDG_DATA_HOME\""
+      "--setenv XDG_STATE_HOME \"$XDG_STATE_HOME\""
+      "--tmpfs \"$XDG_CACHE_HOME\""
+      "--tmpfs \"$XDG_CONFIG_HOME\""
+      "--tmpfs \"$XDG_DATA_HOME\""
+      "--tmpfs \"$XDG_STATE_HOME\""
+    ];
+    nixOpts = strings.join " " [
+      "--bind-try /nix /nix"
+      "--ro-bind-try /nix/var/nix/profiles /nix/var/nix/profiles"
+      "--setenv NIX_PATH \"$NIX_PATH\""
+    ];
+    guiOpts = pkgs.lib.strings.join " " [
+      "--dir \"$XDG_RUNTIME_DIR\""
+      "--setenv XDG_RUNTIME_DIR \"$XDG_RUNTIME_DIR\""
+      "--ro-bind /etc/fonts /etc/fonts"
+      # x11
+      "--bind-try /tmp/.X11-unix/X0 /tmp/.X11-unix/X0"
+      "--setenv DISPLAY \"$DISPLAY\""
+      "--ro-bind-try \"$XAUTHORITY\" \"$XAUTHORITY\""
+      "--setenv XAUTHORITY \"$XAUTHORITY\""
+      # wayland, pipewire/pulse/alsa and more
+      "--bind-try \"$XDG_RUNTIME_DIR\" \"$XDG_RUNTIME_DIR\""
+      "--ro-bind-try /etc/alsa /etc/alsa"
+      "--ro-bind-try /etc/pipewire /etc/pipewire"
+      # dbus
+      "--ro-bind-try /run/dbus /run/dbus"
+      "--ro-bind-try /etc/dbus-1 /etc/dbus-1"
+      # opengl
+      "--ro-bind-try /run/opengl-driver /run/opengl-driver"
+      # devices
+      "--dev-bind-try /dev/dri /dev/dri"
+      "--dev-bind-try /dev/input /dev/input"
+      "--dev-bind-try /dev/ntsync /dev/ntsync"
+      "--dev-bind-try /dev/hugepages /dev/hugepages"
+      "--dev-bind-try /dev/snd /dev/snd"
+      "--dev-bind-try /dev/fuse /dev/fuse"
+      "--dev-bind-try /sys/block /sys/block"
+      "--dev-bind-try /sys/bus /sys/bus"
+      "--dev-bind-try /sys/dev /sys/dev"
+      "--dev-bind-try /sys/devices /sys/devices"
+      "--dev-bind-try /sys/module /sys/module"
+    ];
+    etcOpts = strings.join " " (map (p: "--ro-bind-try \"${p}\" \"${p}\"") [
+      "/etc/ssl" "/etc/ca-certificates"
+      "/etc/lsb-release" "/etc/os-release"
+      "/etc/locale.conf" "/etc/localtime"
+      "/etc/inputrc"
+      "/etc/hosts"
+    ]);
+    emitEnv = env: strings.join " " (mapAttrsToList (n: v: "--setenv \"${n}\" \"${v}\"") env);
+    emitPath = packages: "--setenv PATH \"${makeBinPath packages}\"";
+    emitBinds = mut: paths: strings.join " " (map (p: "--${if mut then "" else "ro-"}bind \"${p}\" \"${p}\"") paths);
+    createPaths = paths: strings.join " && " (map (p: "mkdir -pv \"${p}\"") paths);
+  in ''
+      XDG_CACHE_HOME="''${XDG_CACHE_HOME:-$HOME/.cache}"
+      XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-$HOME/.config}"
+      XDG_DATA_HOME="''${XDG_CONFIG_HOME:-$HOME/.local/share}"
+      XDG_STATE_HOME="''${XDG_CONFIG_HOME:-$HOME/.local/state}"
+
+      ${createPaths (args.extraRoPaths ++ args.extraPaths)}
+
+      emit_locales () {
+        for e in $(env | grep '^LC_' | sed 's/=.*//'); do
+          printf -- '--setenv %s "$%s" ' "$e" "$e"
+        done
+      }
+
+      ${pkgs.bubblewrap}/bin/bwrap \
+      --unshare-all \
+    --die-with-parent \
+      ${if args.gui then "--new-session" else ""} \
+      ${if args.shareEnv then "" else "--clearenv"} \
+      --hostname "$(< /etc/hostname)-snowbox" \
+      --dev /dev --proc /proc --tmpfs /tmp \
+      --ro-bind /nix/store /nix/store \
+      $(emit_locales) \
+      ${etcOpts} \
+      ${if args.network then networkOpts else ""} \
+      ${if args.shareCwd then "--bind \"$(pwd)\" \"$(pwd)\" --chdir \"$(pwd)\"" else ""} \
+      ${if args.gui then guiOpts else ""} \
+      ${if args.shareSystem then systemOpts else emitPath (snowboxPackages ++ args.extraPackages)} \
+      ${emitEnv args.extraEnv} \
+      ${xdgOpts} \
+      ${if args.nix then nixOpts else ""} \
+      ${emitBinds false args.extraRoPaths} \
+      ${emitBinds true args.extraPaths} \
+      --dir "$HOME" \
+      ${strings.join " " args.extraBwrapArgs} \
+      "$@"
+  '');
+  # TODO: dont set unused env vars, e.g. for gui; locales
+
+  snowboxWrapBin = package: args: pkgs.stdenvNoCC.mkDerivation {
+    name = "snowbox-bin-${package.name}";
+    version = package.version;
+
+    dontUnpack = true;
+    dontInstall = true;
+    buildPhase = ''
+      # adjust binary paths
+      for bin_name in $(find ${package}/bin -executable -maxdepth 1 -printf '%f\n'); do
+      mkdir -p $out/bin
+      echo "#!${pkgs.bash}/bin/bash" > "$out/bin/$bin_name"
+      echo "${snowboxScript (snowboxDefaults // args)} \"${package}/bin/$bin_name\" \"\$@\"" >> "$out/bin/$bin_name"
+      chmod +x "$out/bin/$bin_name"
+      done
+
+      # adjust desktop files
+      for desktop_name in $(find ${package}/share/applications -name '*.desktop' -maxdepth 1 -printf '%f\n'); do
+      mkdir -p $out/share/applications
+      substitute "${package}/share/applications/$desktop_name" "$out/share/applications/$desktop_name" --replace ${package} "$out"
+      done
+    '';
+  };
+
+  snowboxWrap = package: args: pkgs.symlinkJoin ({
+    name = args.name or "snowbox-${package.name}";
+    version = package.version;
+    paths = [ (snowboxWrapBin package args) package ];
+  } // (if package ? meta then { inherit (package) meta; } else {}));
+}
