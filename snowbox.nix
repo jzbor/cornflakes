@@ -24,39 +24,44 @@ rec {
   ];
 
   snowboxDefaults = {
-    # enable bindings for x11, wayland, pipewire, etc.
+    # Enable bindings for x11, wayland, pipewire, etc.
+    # This punches a pretty big hole in the sandbox.
+    # also note that x11 in itself already makes security aspects
+    # of sandboxing pretty much ineffective.
+    # The only reason to have this option is to limit the user files
+    # a program has access to at runtime without considering any exploits.
     gui = false;
 
-    # extra Nix packages to add to the environment
+    # Extra Nix packages to add to the environment
     extraPackages = [];
 
-    # extra paths to bind in the sandbox (read-only)
-    # the paths will be created on the host if they do not exist yet
+    # Extra paths to bind in the sandbox (read-only)
+    # The paths will be created on the host if they do not exist yet
     extraRoPaths = [];
 
-    # extra paths to bind in the sandbox (read/write)
-    # the paths will be created on the host if they do not exist yet
+    # Extra paths to bind in the sandbox (read/write)
+    # The paths will be created on the host if they do not exist yet
     extraPaths = [];
 
-    # extra environment variables to set inside the sandbox
+    # Extra environment variables to set inside the sandbox
     extraEnv = {};
 
-    # extra arguments for bwrap(1)
+    # Extra arguments for bwrap(1)
     extraBwrapArgs = [];
 
-    # share current system path, nix profiles and full system /etc
+    # Share current system path, nix profiles and full system /etc
     shareSystem = false;
 
-    # share current environment (avoid clearenv(3))
+    # Share current environment (avoid clearenv(3))
     shareEnv = true;
 
-    # share current working directory (will also be used as new cwd
+    # Share current working directory (will also be used as new cwd
     shareCwd = false;
 
-    # share network access (no isolation will be applied for the network in this case)
+    # Share network access (no isolation will be applied for the network in this case)
     network = true;
 
-    # allow access to the Nix daemon inside the VM, a Nix package may have to be added separately (see extraPackages)
+    # Allow access to the Nix daemon inside the VM, a Nix package may have to be added separately (see extraPackages)
     nix = false;
   };
 
