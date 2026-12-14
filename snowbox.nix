@@ -184,7 +184,7 @@ rec {
     dontInstall = true;
     buildPhase = ''
       # adjust binary paths
-      for bin_name in $(find ${package}/bin -executable -maxdepth 1 -printf '%f\n'); do
+      for bin_name in $(find ${package}/bin -executable -mindepth 1 -maxdepth 1 -printf '%f\n'); do
         mkdir -p $out/bin
         echo "#!${pkgs.bash}/bin/bash" > "$out/bin/$bin_name"
         echo "${snowboxScript (snowboxDefaults // args)} \"${package}/bin/$bin_name\" \"\$@\"" >> "$out/bin/$bin_name"
@@ -192,7 +192,7 @@ rec {
       done
 
       echo "#!${pkgs.bash}/bin/bash" > "$out/bin/snowbox-enter-${package.pname}"
-      echo "${snowboxScript (snowboxDefaults // args)} \"\$@\"" >> "$out/bin/snowbox-enter-${package.pname}"
+      echo "${snowboxScript (snowboxDefaults // args)} ${pkgs.bash}/bin/bash \"\$@\"" >> "$out/bin/snowbox-enter-${package.pname}"
       chmod +x "$out/bin/snowbox-enter-${package.pname}"
 
       # adjust desktop files
