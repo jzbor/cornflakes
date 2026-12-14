@@ -53,7 +53,7 @@ rec {
     shareSystem = false;
 
     # Share current environment (avoid clearenv(3))
-    shareEnv = true;
+    shareEnv = false;
 
     # Share current working directory (will also be used as new cwd
     shareCwd = false;
@@ -157,7 +157,6 @@ rec {
 
       carry_env () {
         if [ -n "$(eval "echo \"\$$1\"")" ]; then
-          printf -- '--setenv %s %s ' "$1" "$(eval "echo \"\$$1\"")" >&2
           printf -- '--setenv %s %s ' "$1" "$(eval "echo \"\$$1\"")"
         fi
       }
