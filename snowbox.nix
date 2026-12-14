@@ -99,27 +99,31 @@ rec {
     nixOpts = strings.join " " [
       "--bind-try /nix /nix"
       "--ro-bind-try /nix/var/nix/profiles /nix/var/nix/profiles"
-      "--setenv NIX_PATH \"$NIX_PATH\""
+      "$(carry_env NIX_PATH)"
     ];
     guiOpts = pkgs.lib.strings.join " " [
-      "--dir \"$XDG_RUNTIME_DIR\""
+      "--bind \"$XDG_RUNTIME_DIR\" \"$XDG_RUNTIME_DIR\""
       "--setenv XDG_RUNTIME_DIR \"$XDG_RUNTIME_DIR\""
       "--ro-bind /etc/fonts /etc/fonts"
+      "$(carry_env GTK_PATH)"
       # x11
       "--bind-try /tmp/.X11-unix/X0 /tmp/.X11-unix/X0"
-      "--setenv DISPLAY \"$DISPLAY\""
+      "$(carry_env DISPLAY)"
       "--ro-bind-try \"$XAUTHORITY\" \"$XAUTHORITY\""
-      "--setenv XAUTHORITY \"$XAUTHORITY\""
+      "$(carry_env XAUTHORITY)"
+      "$(carry_env XCURSOR_THEME)"
+      "$(carry_env XCURSOR_PATH)"
       # wayland, pipewire/pulse/alsa and more
-      "--bind-try \"$XDG_RUNTIME_DIR\" \"$XDG_RUNTIME_DIR\""
       "--ro-bind-try /etc/alsa /etc/alsa"
       "--ro-bind-try /etc/pipewire /etc/pipewire"
       # dbus
       "--ro-bind-try /run/dbus /run/dbus"
       "--ro-bind-try /etc/dbus-1 /etc/dbus-1"
-      "--setenv DBUS_SESSION_BUS_ADDRESS \"$DBUS_SESSION_BUS_ADDRESS\""
+      "$(carry_env DBUS_SESSION_BUS_ADDRESS)"
       # opengl
       "--ro-bind-try /run/opengl-driver /run/opengl-driver"
+      # cups
+      "$(carry_env CUPS_DATADIR)"
       # devices
       "--dev-bind-try /dev/dri /dev/dri"
       "--dev-bind-try /dev/input /dev/input"
@@ -147,8 +151,15 @@ rec {
 
       emit_locales () {
         for e in $(env | grep '^LC_' | sed 's/=.*//'); do
-          printf -- '--setenv %s "$%s" ' "$e" "$e"
+          printf -- '--setenv %s "$%s" ' "$e" "$(eval "echo \"\$$e\"")"
         done
+      }
+
+      carry_env () {
+        if [ -n "$(eval "echo \"\$$1\"")" ]; then
+          printf -- '--setenv %s %s ' "$1" "$(eval "echo \"\$$1\"")" >&2
+          printf -- '--setenv %s %s ' "$1" "$(eval "echo \"\$$1\"")"
+        fi
       }
 
       ${pkgs.bubblewrap}/bin/bwrap \
