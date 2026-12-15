@@ -182,7 +182,7 @@ rec {
 
       emit_locales () {
         for e in $(env | grep '^LC_' | sed 's/=.*//'); do
-          printf -- '--setenv %s "$%s" ' "$e" "$(eval "echo \"\$$e\"")"
+          printf -- '--setenv %s %s ' "$e" "$(eval "echo \"\$$e\"")"
         done
       }
 
