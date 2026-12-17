@@ -82,6 +82,9 @@ rec {
 
     # Allow access to the Nix daemon inside the VM, a Nix package may have to be added separately (see extraPackages)
     nix = false;
+
+    # Call setsid(2) on the sandboxed process (increases security, may impact usability of TUI programs)
+    setsid = true;
   };
 
   snowboxScript = args: pkgs.writeShellApplication (with pkgs.lib; let
@@ -114,14 +117,13 @@ rec {
       "--setenv XDG_CONFIG_HOME \"$XDG_CONFIG_HOME\""
       "--setenv XDG_DATA_HOME \"$XDG_DATA_HOME\""
       "--setenv XDG_STATE_HOME \"$XDG_STATE_HOME\""
-      "--tmpfs \"$XDG_CACHE_HOME\""
-      "--tmpfs \"$XDG_CONFIG_HOME\""
-      "--tmpfs \"$XDG_DATA_HOME\""
-      "--tmpfs \"$XDG_STATE_HOME\""
+      "--dir \"$XDG_CACHE_HOME\""
+      "--dir \"$XDG_CONFIG_HOME\""
+      "--dir \"$XDG_DATA_HOME\""
+      "--dir \"$XDG_STATE_HOME\""
     ];
     nixOpts = strings.join " " [
       "--ro-bind-try /nix /nix"
-      "--ro-bind-try /nix/var/nix/profiles /nix/var/nix/profiles"  # TODO remove
       "--ro-bind-try /etc/nixpkgs /etc/nixpkgs"
       "$(carry_env NIX_PATH)"
     ];
@@ -195,7 +197,7 @@ rec {
       ${pkgs.bubblewrap}/bin/bwrap \
         --unshare-all \
         --die-with-parent \
-        ${if args.gui then "--new-session" else ""} \
+        ${if args.setsid then "--new-session" else ""} \
         ${if args.shareEnv then "" else "--clearenv"} \
         --hostname "$(< /etc/hostname)-snowbox" \
         --setenv HOME "$HOME" $(carry_env TERM) $(carry_env LANG) $(carry_env EDITOR) \
@@ -219,7 +221,6 @@ rec {
       '';
     }
   );
-  # TODO: dont set unused env vars, e.g. for gui; locales
 
   snowboxWrapBin = package: args: pkgs.stdenvNoCC.mkDerivation {
     pname = "snowbox-bin-${package.pname}";
