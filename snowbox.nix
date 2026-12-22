@@ -19,6 +19,7 @@ rec {
   ];
 
   snowboxExtendedPackages = with pkgs; [
+    binutils
     diffutils
     fd
     gawk
