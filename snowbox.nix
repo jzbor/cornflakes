@@ -125,7 +125,10 @@ rec {
     ];
     nixOpts = strings.join " " [
       "--ro-bind-try /nix /nix"
+      "--ro-bind-try /etc/nix /etc/nix"
+      "--ro-bind-try /etc/static/nix /etc/static/nix"
       "--ro-bind-try /etc/nixpkgs /etc/nixpkgs"
+      "--ro-bind-try /etc/static/nixpkgs /etc/static/nixpkgs"
       "$(carry_env NIX_PATH)"
     ];
     guiOpts = pkgs.lib.strings.join " " [
