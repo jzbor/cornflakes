@@ -30,6 +30,7 @@ rec {
     less
     procps
     ripgrep
+    rsync
     tree
     unzip
     which
